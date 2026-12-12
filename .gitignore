@@ -1,0 +1,14 @@
+# Xcode / SwiftPM
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+# Modelle nie ins Git (mehrere GB)
+*.litertlm
+*.gguf
+Models/
+# Secrets
+*.env
+Secrets.xcconfig

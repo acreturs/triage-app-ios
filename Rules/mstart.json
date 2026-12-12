@@ -1,0 +1,48 @@
+{
+  "name": "mSTaRT",
+  "version": "mstart-flach-v1",
+  "hinweis": "Flache mSTaRT-Fälle. Vor echtem Einsatz gegen die offizielle mSTaRT-Vorlage prüfen.",
+  "punkte": {
+    "gehfaehig": {
+      "typ": "bool", "text": "kann selbst gehen",
+      "frage":     {"de": "Kann die Person selbst gehen?", "en": "Can the person walk on their own?"},
+      "nachhaken": {"de": "Bitte sie aufzustehen und ein paar Schritte zu gehen – klappt das?", "en": "Ask them to stand up and take a few steps – can they?"}
+    },
+    "kritische_blutung": {
+      "typ": "bool", "text": "starke, lebensbedrohliche Blutung",
+      "frage":     {"de": "Gibt es eine starke Blutung?", "en": "Is there severe bleeding?"},
+      "nachhaken": {"de": "Spritzt oder läuft Blut stark aus einer Wunde – ja oder nein?", "en": "Is blood spurting or pouring from a wound – yes or no?"}
+    },
+    "atmet": {
+      "typ": "bool", "text": "atmet",
+      "frage":     {"de": "Atmet die Person?", "en": "Is the person breathing?"},
+      "nachhaken": {"de": "Kopf überstrecken, sehen, hören, fühlen – ist Atmung da?", "en": "Tilt the head back, look, listen, feel – any breathing?"}
+    },
+    "atemfrequenz": {
+      "typ": "int", "text": "Atemfrequenz pro Minute", "min": 0, "max": 80,
+      "frage":     {"de": "Wie schnell atmet sie pro Minute?", "en": "How many breaths per minute?"},
+      "nachhaken": {"de": "Zähl 15 Sekunden die Atemzüge und sag mir die Zahl.", "en": "Count the breaths for 15 seconds and tell me the number."}
+    },
+    "radialispuls": {
+      "typ": "bool", "text": "Radialispuls tastbar",
+      "frage":     {"de": "Ist der Puls am Handgelenk tastbar?", "en": "Can you feel a pulse at the wrist?"},
+      "nachhaken": {"de": "Zwei Finger innen ans Handgelenk, daumenseitig – spürst du einen Puls?", "en": "Two fingers on the inside of the wrist, thumb side – do you feel a pulse?"}
+    },
+    "befolgt": {
+      "typ": "bool", "text": "befolgt Aufforderungen",
+      "frage":     {"de": "Befolgt die Person Aufforderungen?", "en": "Does the person follow commands?"},
+      "nachhaken": {"de": "Sag ihr: ‚Drück meine Hand.‘ – macht sie das?", "en": "Tell them: 'Squeeze my hand.' – do they?"}
+    }
+  },
+  "reihenfolge": ["gehfaehig", "kritische_blutung", "atmet", "atemfrequenz", "radialispuls", "befolgt"],
+  "faelle": [
+    {"id": "G1", "kategorie": "gruen",   "wenn": {"gehfaehig": true}},
+    {"id": "R1", "kategorie": "rot",     "wenn": {"gehfaehig": false, "kritische_blutung": true},
+     "massnahme": {"de": "Blutung sofort stillen (Druckverband/Tourniquet).", "en": "Stop the bleeding immediately (pressure bandage/tourniquet)."}},
+    {"id": "S1", "kategorie": "schwarz", "wenn": {"gehfaehig": false, "kritische_blutung": false, "atmet": false}},
+    {"id": "R2", "kategorie": "rot",     "wenn": {"gehfaehig": false, "kritische_blutung": false, "atmet": true, "atemfrequenz": ">30"}},
+    {"id": "R3", "kategorie": "rot",     "wenn": {"gehfaehig": false, "kritische_blutung": false, "atmet": true, "atemfrequenz": "<=30", "radialispuls": false}},
+    {"id": "R4", "kategorie": "rot",     "wenn": {"gehfaehig": false, "kritische_blutung": false, "atmet": true, "atemfrequenz": "<=30", "radialispuls": true, "befolgt": false}},
+    {"id": "Y1", "kategorie": "gelb",    "wenn": {"gehfaehig": false, "kritische_blutung": false, "atmet": true, "atemfrequenz": "<=30", "radialispuls": true, "befolgt": true}}
+  ]
+}
