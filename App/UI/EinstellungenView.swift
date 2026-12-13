@@ -282,7 +282,7 @@ struct EinstellungenView: View {
         } header: {
             Text("Modell auf dem Gerät")
         } footer: {
-            Text("Import: Datei (.litertlm) aus „Dateien“ in die App kopieren. Download: braucht WLAN, einen Hugging-Face-Token und die akzeptierte Lizenz auf der Modellseite. App dabei offen lassen. Danach läuft alles ohne Netz.")
+            Text("Import: Datei (.litertlm) aus „Dateien“ in die App kopieren. Download: braucht WLAN (ca. 3,7 GB, kein Token nötig). App dabei offen lassen. Danach läuft alles ohne Netz.")
         }
     }
 

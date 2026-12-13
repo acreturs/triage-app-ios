@@ -23,9 +23,49 @@ final class AttrappeModel: TriageModel, @unchecked Sendable {
             return "[EN] " + zeile.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let gesagt = Self.gesagterText(aus: user)
+        // Methode „kern“: Gegencheck immer bestätigen, Extraktion mit einfachen Stichworten
+        if let props = schema["properties"] as? [String: Any] {
+            if props["antwort"] != nil { return #"{"antwort": "ja"}"# }
+            if props.keys.allSatisfy({ $0.hasPrefix("c") && Int($0.dropFirst()) != nil }) {
+                let alle = Dictionary(uniqueKeysWithValues: props.keys.map { ($0, "ja") })
+                let d = try JSONSerialization.data(withJSONObject: alle, options: [.sortedKeys])
+                return String(data: d, encoding: .utf8) ?? "{}"
+            }
+            if props["gehfaehig"] != nil { return Self.kernAntwort(gesagt: gesagt, felder: Array(props.keys)) }
+        }
         let wert = Fueller(text: gesagt.lowercased(), original: gesagt).wert(schema: schema, schluessel: nil)
         let ausgabe = try JSONSerialization.data(withJSONObject: wert ?? [String: Any](), options: [.sortedKeys])
         return String(data: ausgabe, encoding: .utf8) ?? "{}"
+    }
+
+    /// Extraktion für kern: {feld: {zitat, wert}} mit wörtlichem Stichwort als Zitat, AF aus der ersten Zahl.
+    static func kernAntwort(gesagt: String, felder: [String]) -> String {
+        let text = gesagt.lowercased()
+        let stichworte: [String: [String]] = [
+            "gehfaehig": ["geht", "gehen", "läuft", "laufen", "gehfähig"], "kritische_blutung": ["blutung", "blutet"],
+            "atmet": ["atmet", "atmung"], "radialispuls": ["puls"], "befolgt": ["befolgt", "drückt", "hand"],
+            "stridor": ["stridor", "pfeif"],
+        ]
+        var obj: [String: Any] = [:]
+        for f in felder {
+            if f == "atemfrequenz" {
+                let zahl = text.split(whereSeparator: { !$0.isNumber }).first.map(String.init)
+                obj[f] = ["zitat": zahl ?? "", "zahl": zahl.flatMap { Int($0) } ?? NSNull()]
+                continue
+            }
+            guard let wort = stichworte[f]?.first(where: { text.contains($0) }), let r = text.range(of: wort) else {
+                obj[f] = ["zitat": "", "wert": "nicht_gesagt"]; continue
+            }
+            let von = text.index(r.lowerBound, offsetBy: -min(12, text.distance(from: text.startIndex, to: r.lowerBound)))
+            let bis = text.index(r.upperBound, offsetBy: min(8, text.distance(from: r.upperBound, to: text.endIndex)))
+            let umfeld = String(text[von..<bis])
+            let verneint = ["nicht", "kein", "nein"].contains { umfeld.contains($0) }
+            // Zitat aus dem Original (Groß-/Kleinschreibung), damit die Zitatprüfung es findet
+            let o = gesagt.range(of: String(text[von..<r.upperBound]), options: .caseInsensitive).map { String(gesagt[$0]) } ?? wort
+            obj[f] = ["zitat": o, "wert": verneint ? "nein" : "ja"]
+        }
+        let d = (try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) ?? Data()
+        return String(data: d, encoding: .utf8) ?? "{}"
     }
 
     /// Holt "gesagt" aus der Nutzer-Nachricht von `TriageAblauf.userNachricht` ({"bisher_bestaetigt":…, "gesagt":…}),

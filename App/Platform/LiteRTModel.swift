@@ -4,7 +4,7 @@ import os
 import LiteRTLM
 #endif
 
-/// MedGemma 2 E4B auf dem Gerät über Google LiteRT-LM (Swift-API, Early Preview).
+/// Gemma-4 E4B (oder ein anderes .litertlm-Modell) auf dem Gerät über Google LiteRT-LM (Swift-API, Early Preview).
 ///
 /// API-Stand: LiteRT-LM v0.20.2 (Quellcode `swift/*.swift` im Tag gelesen):
 /// - `EngineConfig(modelPath:backend:visionBackend:audioBackend:maxNumTokens:cacheDir:...) throws`
@@ -28,8 +28,15 @@ final class LiteRTModel: TriageModel, @unchecked Sendable {
 
     init(modellURL: URL) {
         self.modellURL = modellURL
-        self.name = "MedGemma 2 E4B (auf dem Gerät)"
+        self.name = LiteRTModel.anzeigename(datei: modellURL.lastPathComponent)
         self.motor = LiteRTMotor(modellPfad: modellURL.path)
+    }
+
+    /// "gemma-4-E4B-it-gpu.litertlm" → "Gemma-4 E4B (auf dem Gerät)"
+    static func anzeigename(datei: String) -> String {
+        let d = datei.lowercased()
+        let basis = d.contains("medgemma") ? "MedGemma E4B" : d.contains("e2b") ? "Gemma-4 E2B" : d.contains("gemma-4") ? "Gemma-4 E4B" : datei
+        return "\(basis) (auf dem Gerät)"
     }
 
     func vorbereiten() async throws {
@@ -174,7 +181,7 @@ actor LiteRTMotor {
                         schema: String?, erzwingen: Bool) async throws -> String {
         // Deterministisch: topK 1, Temperatur 0 (Extraktion, keine Kreativität).
         let sampler = try SamplerConfig(topK: 1, topP: 1.0, temperature: 0.0)
-        // MedGemma 2 ist auf Reasoning trainiert – für Latenz Denken abschalten.
+        // Denken abschalten (Latenz; kern braucht nur kurze JSON-Antworten). Nachtlauf lief ebenfalls ohne Denken.
         // PRÜFEN: Ob das Modell ohne Denken schlechter extrahiert; dann thinkingTokenBudget z. B. 256.
         let denken = ThinkingConfig(enableThinking: false, thinkingTokenBudget: 0)
         let konfig = ConversationConfig(

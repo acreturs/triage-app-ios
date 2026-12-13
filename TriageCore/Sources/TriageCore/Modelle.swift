@@ -340,14 +340,16 @@ public struct Stand: Codable, Sendable, Equatable {
     public var zitate: [String: String]
     /// Punkt, nach dem zuletzt gefragt wurde (für Nachhaken).
     public var zuletztGefragt: String?
+    /// Gesprächszustand der Methode „kern“ (gefragte Felder, letzte Frage, Nachhaken); nil bei Fallwahl.
+    public var kern: KernZustand?
 
-    public init() { werte = [:]; zitate = [:]; zuletztGefragt = nil }
+    public init() { werte = [:]; zitate = [:]; zuletztGefragt = nil; kern = nil }
 
     public init(werte: [String: Wert], zitate: [String: String] = [:], zuletztGefragt: String? = nil) {
         self.werte = werte; self.zitate = zitate; self.zuletztGefragt = zuletztGefragt
     }
 
-    enum CodingKeys: String, CodingKey { case werte, zitate, zuletztGefragt }
+    enum CodingKeys: String, CodingKey { case werte, zitate, zuletztGefragt, kern }
 
     /// Fehlende Felder sind erlaubt ("{}" = leerer Stand).
     public init(from decoder: Decoder) throws {
@@ -355,6 +357,7 @@ public struct Stand: Codable, Sendable, Equatable {
         werte = try c.decodeIfPresent([String: Wert].self, forKey: .werte) ?? [:]
         zitate = try c.decodeIfPresent([String: String].self, forKey: .zitate) ?? [:]
         zuletztGefragt = try c.decodeIfPresent(String.self, forKey: .zuletztGefragt)
+        kern = try c.decodeIfPresent(KernZustand.self, forKey: .kern)
     }
 }
 

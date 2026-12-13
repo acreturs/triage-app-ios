@@ -1,8 +1,8 @@
 # Triage-App (iOS): Sprach-Triage bei MANV, offline
 
 Die App hört bei der Sichtung zu. Der Sanitäter spricht die Befunde frei („geht nicht, atmet, Atemfrequenz 34“),
-ein Sprachmodell auf dem iPhone (MedGemma 2 E4B) macht daraus strukturierte Punkte mit wörtlichem Zitat,
-und ein festes Regelwerk (z. B. mSTaRT) ordnet die Kategorie zu: **rot, gelb, grün oder schwarz**.
+ein Sprachmodell auf dem iPhone (Gemma-4 E4B) macht daraus strukturierte Punkte mit wörtlichem Zitat,
+und das Protokoll im Code (mSTaRT 2025) ordnet die Kategorie zu: **rot, gelb, grün oder schwarz**.
 Fehlt etwas, fragt die App gezielt nach, auf Wunsch laut und in der Sprache des Gesprächs.
 
 - **Das Modell vergibt nie selbst die Kategorie.** Es liefert nur Befunde mit Zitat. Die Regeln stehen in `Rules/*.json`.
@@ -10,6 +10,26 @@ Fehlt etwas, fragt die App gezielt nach, auf Wunsch laut und in der Sprache des 
 - **Der Mensch entscheidet:** Die Kategorie lässt sich jederzeit von Hand überschreiben.
 
 > Prototyp für einen Makeathon. **Nicht für den echten Einsatz zugelassen.**
+
+## Ablauf pro Äußerung: Methode „kern“ (Stand 13.12.2026)
+
+Gewinner des Nachtlaufs vom 12./13.12. (Hard-Test, 250 Fälle in 6 Sprachen: 96,8 % richtig, **0 von 118 Rot-Fällen verpasst**,
+im Mittel 1,1 Rückfragen; alte Fallwahl mit MedGemma: 66,8 %, 7 Rot verpasst). Code: `TriageCore/Sources/TriageCore/Kern.swift`,
+1:1-Port von `triage-app/core/triage_core/kern.py` (Gleichheit wird in `KernTests` gegen 643 aufgezeichnete Python-Schritte geprüft).
+
+1. **Extraktion (Modell):** pro Befund `{zitat, wert: ja|nein|nicht_gesagt}`, Atemfrequenz als Zahl. JSON-Schema per
+   Constrained Decoding erzwungen. Die letzte Frage der App geht mit, damit „nö“ verstanden wird.
+2. **Prüfungen (Code):** Zitat wirklich gesagt? Zahl steht im Zitat („9 in 15 Sekunden“ → 36)? Ein-Wort-Zitat ohne Frage?
+   Würde ein Alarmwert ungefragt entwarnt?
+3. **Gegencheck (Modell):** je Befund eine Ja/Nein-Frage „Sagt dieses Zitat wirklich X?“. Nur „ja“ zählt.
+4. **Entscheidung (Code):** mSTaRT als Wenn-dann-Kette. Fehlt etwas, werden alle noch möglichen Kategorien ausgerechnet;
+   bleibt nur eine, ist die Sichtung fertig.
+5. **Rückfrage (Code):** das offene Feld, das im Mittel die meisten Kategorien ausschließt, bis zu 3 gebündelt
+   („Noch kurz: …“). Nach einmal Nachhaken wird ein Feld übersprungen.
+
+Mehrere Modellaufrufe pro Äußerung (Extraktion + Gegenchecks). Protokollvariante über die Regelwerk-ID:
+`Rules/mstart.json` → mSTaRT 2025; eine Datei `feldkh*.json` → TriageEdge, `start*.json` → START.
+Das Regelwerk liefert sonst nur noch Texte (Checkliste, Fall-Namen, Maßnahmen).
 
 ---
 
@@ -78,21 +98,21 @@ Danach in Xcode: **File › Packages › Resolve Package Versions**.
 5. **Gültigkeit:** Mit kostenloser Apple-ID läuft die App **7 Tage**. Danach einfach wieder per Xcode aufspielen.
    Die Daten in der App (Modell, Einsätze) bleiben dabei erhalten.
 
-## 5. Das Modell holen (MedGemma 2 E4B, 4,69 GB)
+## 5. Das Modell holen (Gemma-4 E4B, 3,66 GB)
 
-1. Auf https://huggingface.co einloggen.
-2. Modellseite öffnen: https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm
-   und die **Lizenz (Health AI Developer Foundations) akzeptieren** („Acknowledge license“).
-3. Datei **`medgemma-2-e4b-it.litertlm`** herunterladen (Reiter *Files and versions*).
-   **Nicht** die `_Google_Tensor_G6`-Datei, die ist nur für Pixel-Telefone.
+1. Modellseite öffnen: https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm (kein Login, keine Lizenz-Sperre).
+2. Datei **`gemma-4-E4B-it.litertlm`** herunterladen (Reiter *Files and versions*), direkt:
+   https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm
+   Alternative: `gemma-4-E4B-it-gpu.litertlm` (3,31 GB, nur GPU, eventuell schneller; noch nicht auf dem iPhone getestet).
+   Nicht die `-web`-Dateien, die sind für den Browser.
+3. Die App nimmt jede `.litertlm`-Datei; liegen mehrere da, in Einstellungen › Modell auswählen.
 4. Aufs iPhone bringen, eine der drei Möglichkeiten:
    - **Finder (am einfachsten):** iPhone anschließen › Finder › iPhone links auswählen › Reiter **Dateien** ›
      die `.litertlm`-Datei auf **TriageApp** ziehen. Die Übertragung dauert ein paar Minuten.
    - **In der App importieren:** Datei z. B. per AirDrop oder iCloud Drive in die Dateien-App legen,
      dann in der App › Einstellungen › Modell › *Importieren*. Die App kopiert sie mit Fortschrittsanzeige.
-   - **In der App herunterladen:** Hugging-Face-Token anlegen (https://huggingface.co/settings/tokens, Typ *Read*),
-     in der App unter Einstellungen › Modell eintragen › *Herunterladen*. Braucht WLAN und ca. 5 GB freien Speicher.
-     Der Token liegt nur im Schlüsselbund des iPhones.
+   - **In der App herunterladen:** Einstellungen › Modell › *Herunterladen*. Braucht WLAN und ca. 4 GB freien Speicher.
+     Ein Hugging-Face-Token ist nicht nötig (wird nur mitgeschickt, falls einer hinterlegt ist).
 5. In der App: Einstellungen › Modell › Backend **„Auf dem Gerät“** › **Laden & testen**.
    Angezeigt werden „Modell geladen in x s“ und „Antwortzeit x s“ (Meilenstein 1).
    Der erste Start dauert länger, weil der GPU-Cache erst angelegt wird.
@@ -118,7 +138,7 @@ Den Aufbau (Punkte, Reihenfolge, Fälle) siehst du in `mstart.json`. Fehlerhafte
 
 - **LiteRT-LM ist „Early Preview“.** Die Swift-API kann sich zwischen Versionen ändern. Die Version ist deshalb in
   `project.yml` fest auf `0.20.2` gesetzt. Vor einem Update die Release-Notes lesen.
-- **Speicher:** Die Modelldatei ist 4,69 GB groß, laut Modellkarte braucht das Modell auf dem iPhone 17 Pro mit GPU
+- **Speicher:** Die Modelldatei ist 3,66 GB groß, laut Modellkarte braucht das Modell auf dem iPhone 17 Pro mit GPU
   ca. 0,5 GB Arbeitsspeicher. Stürzt die App beim Laden ab (Xcode: „Terminated due to memory issue“):
   1. prüfen, ob das Speicher-Entitlement aktiv ist (Abschnitt 3),
   2. eventuell zusätzlich `com.apple.developer.kernel.extended-virtual-addressing` in die Entitlements aufnehmen
@@ -133,8 +153,9 @@ Den Aufbau (Punkte, Reihenfolge, Fälle) siehst du in `mstart.json`. Fehlerhafte
   Offline-Pakete: iPhone › Einstellungen › Allgemein › Tastatur › Diktierfunktion bzw. Sprache hinzufügen.
 - **Simulator:** Das LiteRT-LM-Paket enthält eventuell keine Simulator-Version. Lässt sich die App für den Simulator
   nicht bauen, auf einem echten iPhone testen (für die UI reicht die Attrappe in den Vorschauen).
-- **Keine Freigabe als Medizinprodukt.** MedGemma ist laut Lizenz ein Ausgangspunkt für Entwicklung, nicht für
-  klinische Entscheidungen.
+- **Latenz:** Auf CPU dauerte ein Fall im Test ca. 105 s (mehrere Modellaufrufe). Auf dem iPhone deshalb GPU nutzen
+  (die App versucht GPU zuerst). Weniger Aufrufe: `KernParameter.verifySammel = true` (Gegenchecks gebündelt).
+- **Keine Freigabe als Medizinprodukt.** Gemma ist ein Ausgangspunkt für Entwicklung, nicht für klinische Entscheidungen.
 
 ## 9. Ordnerstruktur
 

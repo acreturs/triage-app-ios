@@ -6,7 +6,8 @@ import TriageCore
 
 /// Controller für den Sprech-Bildschirm eines Patienten (VERTRAG mit App/UI).
 ///
-/// Ablauf pro Äußerung: Aufnahme (+ paralleles On-Device-Transkript) → Modell → `TriageAblauf.verarbeite`
+/// Ablauf pro Äußerung: Aufnahme (+ paralleles On-Device-Transkript) → `KernAblauf.verarbeite` (Extraktion,
+/// Prüfungen, Gegencheck, Protokoll, Rückfrage)
 /// → ggf. Übersetzung der Rückfrage → Patient speichern → Rückfrage vorlesen.
 @MainActor @Observable
 final class TriageSitzung {
@@ -16,6 +17,8 @@ final class TriageSitzung {
     private(set) var verlauf: [Gespraechsschritt] = []
     private(set) var bewertung: Bewertung? = nil
     private(set) var pruefung: [PruefEintrag] = []
+    /// Ablaufspur der letzten Äußerung (Modellaufrufe, Prüfungen, Fragewahl) – zum Nachvollziehen.
+    private(set) var letzteSpur: KernSpur? = nil
     /// 0…1 während der Aufnahme.
     private(set) var pegel: Float = 0
     /// Dauer der letzten Aufnahme in Sekunden.
@@ -51,7 +54,8 @@ final class TriageSitzung {
         self.verlauf = (try? JSONDecoder().decode([Gespraechsschritt].self, from: patient.verlaufJSON)) ?? []
         // Bewertung aus dem gespeicherten Stand neu berechnen (ohne Modell), damit Frage/Checkliste sofort stimmen.
         if !verlauf.isEmpty {
-            bewertung = TriageAblauf.bewerte(stand: stand, regelwerk: regelwerk, gewaehlt: nil, sprache: patient.sprache)
+            bewertung = KernAblauf.bewertung(stand: stand, regelwerk: regelwerk, sprache: patient.sprache,
+                                             parameter: KernParameter.fuer(regelwerk: regelwerk))
         }
     }
 
@@ -152,31 +156,34 @@ final class TriageSitzung {
 
     // MARK: Kern
 
+    /// Eine Äußerung mit der Methode „kern“ (Nachtlauf 12./13.12.2026) verarbeiten: Extraktion mit Zitaten →
+    /// Prüfungen im Code → Gegencheck-Fragen ans Modell → Protokoll im Code → Rückfrage nach Nutzen.
+    /// Mehrere Modellaufrufe pro Äußerung (Extraktion + je ein Gegencheck pro beruhigendem/alarmierendem Befund).
     private func verarbeiten(gesagt: String?, audio: Data?, unabhaengig: String?) async {
         let uhr = ContinuousClock()
         let beginn = uhr.now
         phase = .denkt
 
-        let zusatz: String? = audio != nil
-            ? "Die Äußerung liegt als Audio bei. Schreibe sie in \"wortlaut\" wörtlich mit."
-            : nil
-        let system = TriageAblauf.systemPrompt(regelwerk: regelwerk, lage: einsatz.lage, zusatz: zusatz)
-        let user = TriageAblauf.userNachricht(stand: stand, gesagt: gesagt)
-        let schema = TriageAblauf.jsonSchema(regelwerk: regelwerk)
+        // Text zuerst: Was gesagt wurde (Transkript). Nur ohne Text hört das Modell das Audio (dann ohne Zitatprüfung).
+        let text = [gesagt, unabhaengig].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
+        let audioFuerModell = text.isEmpty ? audio : nil
+        if !text.isEmpty, let erkannt = Spracherkennung.erkenne(text) { patient.sprache = erkannt }
 
-        let antwort: String
+        let modell = self.modell
+        var ergebnis: (stand: Stand, bewertung: Bewertung, schritt: Gespraechsschritt, pruefung: [PruefEintrag], spur: KernSpur)
         do {
-            antwort = try await modell.antworte(system: system, user: user, audioWAV: audio, jsonSchema: schema)
+            ergebnis = try await KernAblauf.verarbeite(
+                text: text, stand: stand, regelwerk: regelwerk, sprache: patient.sprache,
+                parameter: KernParameter.fuer(regelwerk: regelwerk)
+            ) { system, user, schema in
+                try await modell.antworte(system: system, user: user, audioWAV: audioFuerModell, jsonSchema: schema)
+            }
         } catch {
             phase = .fehler("Modell: \(error.localizedDescription)")
             return
         }
-
-        var ergebnis = TriageAblauf.verarbeite(antwort: antwort, gesagt: gesagt, unabhaengigesTranskript: unabhaengig,
-                                               stand: stand, regelwerk: regelwerk)
-
-        // Erkannte Sprache merken (für Transkription, Übersetzung, Sprachausgabe)
-        if let s = ergebnis.schritt.sprache, !s.isEmpty { patient.sprache = s }
+        ergebnis.schritt.sprache = patient.sprache
 
         // Rückfrage ohne hinterlegte Übersetzung → vom Modell übersetzen lassen
         if ergebnis.bewertung.brauchtUebersetzung, let deutsch = ergebnis.bewertung.frageDeutsch {
@@ -200,6 +207,7 @@ final class TriageSitzung {
         stand = ergebnis.stand
         bewertung = ergebnis.bewertung
         pruefung = ergebnis.pruefung
+        letzteSpur = ergebnis.spur
         verlauf.append(ergebnis.schritt)
         letzteAntwortzeit = ModellVerwaltung.alsSekunden(uhr.now - beginn)
         speichern()

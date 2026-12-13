@@ -8,7 +8,7 @@ enum ModellBackend: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
     var anzeigename: String {
         switch self {
-        case .geraet: return "Auf dem Gerät (MedGemma)"
+        case .geraet: return "Auf dem Gerät (Gemma-4 E4B)"
         case .modal: return "Modal-Server (Test, braucht Netz)"
         case .attrappe: return "Attrappe (ohne Modell)"
         }
@@ -26,14 +26,16 @@ enum ModellBackend: String, CaseIterable, Identifiable, Codable {
 /// - Modal: `modalBasisURL`, `modalModell`, `modalAudio`, `modalKeySetzen(_:)`, `modalKeyVorhanden`
 @MainActor @Observable
 final class ModellVerwaltung {
-    nonisolated static let standardDateiname = "medgemma-2-e4b-it.litertlm"
-    nonisolated static let hfRepo = "litert-community/medgemma-2-e4b-it-litert-lm"
-    nonisolated static let hfSeite = URL(string: "https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm")!
+    /// Gemma-4 E4B (Gewinner des Nachtlaufs 12./13.12.2026, Methode „kern“). Repo ist nicht gesperrt: kein Token nötig.
+    /// Alternative im selben Repo: gemma-4-E4B-it-gpu.litertlm (3,3 GB, nur GPU) – per Import in die App kopieren.
+    nonisolated static let standardDateiname = "gemma-4-E4B-it.litertlm"
+    nonisolated static let hfRepo = "litert-community/gemma-4-E4B-it-litert-lm"
+    nonisolated static let hfSeite = URL(string: "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm")!
     nonisolated static var hfDownloadURL: URL {
         URL(string: "https://huggingface.co/\(hfRepo)/resolve/main/\(standardDateiname)?download=true")!
     }
-    /// Ungefähre Größe (4,69 GB) für Platzprüfung und Fortschritt, falls der Server keine Länge meldet.
-    nonisolated static let erwarteteGroesse: Int64 = 4_690_000_000
+    /// Ungefähre Größe (3,66 GB) für Platzprüfung und Fortschritt, falls der Server keine Länge meldet.
+    nonisolated static let erwarteteGroesse: Int64 = 3_660_000_000
 
     // MARK: Einstellungen (in UserDefaults gespeichert)
 
@@ -46,7 +48,7 @@ final class ModellVerwaltung {
     var modalModell: String {
         didSet { UserDefaults.standard.set(modalModell, forKey: "modalModell") }
     }
-    /// Audio an den Modal-Server mitschicken (MedGemma kann Audio).
+    /// Audio an den Modal-Server mitschicken (Gemma-4 E4B kann Audio; kern nutzt es nur ohne Transkript).
     var modalAudio: Bool {
         didSet { UserDefaults.standard.set(modalAudio, forKey: "modalAudio") }
     }
@@ -105,7 +107,9 @@ final class ModellVerwaltung {
         let d = UserDefaults.standard
         backend = ModellBackend(rawValue: d.string(forKey: "backend") ?? "") ?? .attrappe
         modalBasisURL = d.string(forKey: "modalBasisURL") ?? ModalModel.standardBasisURL
-        modalModell = d.string(forKey: "modalModell") ?? ModalModel.standardModell
+        // Altes Standardmodell (MedGemma) auf das neue (Gemma-4 E4B, Nachtlauf) umstellen; eigene Eingaben bleiben.
+        let gespeichert = d.string(forKey: "modalModell")
+        modalModell = (gespeichert == nil || gespeichert == "medgemma-e4b") ? ModalModel.standardModell : gespeichert!
         modalAudio = d.object(forKey: "modalAudio") as? Bool ?? true
         aktualisieren()
         // Erster Start: liegt schon ein Modell da, gleich das Gerätemodell benutzen.
@@ -249,10 +253,8 @@ final class ModellVerwaltung {
     func herunterladen() async {
         guard !beschaeftigt else { return }
         fehler = nil
-        guard let token = Schluesselbund.lesen(Schluesselbund.hfToken) else {
-            fehler = "Bitte zuerst den Hugging-Face-Token eingeben."
-            return
-        }
+        // Gemma-4-Repo von litert-community ist frei; ein Token wird nur mitgeschickt, wenn einer hinterlegt ist.
+        let token = Schluesselbund.lesen(Schluesselbund.hfToken)
         groesseAktualisieren()
         if let frei = speicherFrei, frei < Self.erwarteteGroesse + 300_000_000 {
             fehler = "Zu wenig Speicher frei (\(Self.groesse(frei)) frei, ca. \(Self.groesse(Self.erwarteteGroesse)) nötig)."
@@ -396,9 +398,9 @@ private final class HFDownload: NSObject, URLSessionDownloadDelegate, @unchecked
         self.fortschritt = fortschritt
     }
 
-    func starten(url: URL, token: String) async throws {
+    func starten(url: URL, token: String?) async throws {
         var anfrage = URLRequest(url: url)
-        anfrage.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token { anfrage.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let konfig = URLSessionConfiguration.default
         konfig.timeoutIntervalForRequest = 120
         konfig.timeoutIntervalForResource = 6 * 3600

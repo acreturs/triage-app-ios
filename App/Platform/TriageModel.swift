@@ -3,7 +3,7 @@ import Foundation
 /// Gemeinsame Schnittstelle für alle Modell-Backends (on-device LiteRT-LM, Modal-Server, Attrappe).
 /// VERTRAG – nicht ohne Absprache ändern: UI und TriageCore-Ablauf hängen daran.
 public protocol TriageModel: Sendable {
-    /// Anzeigename, z. B. "MedGemma 2 E4B (auf dem Gerät)".
+    /// Anzeigename, z. B. "Gemma-4 E4B (auf dem Gerät)".
     var name: String { get }
     /// true, wenn das Modell Audio direkt verarbeiten kann.
     var hoertAudio: Bool { get }

@@ -250,7 +250,8 @@ extension Patient {
         } else {
             manuellGesetzt = false
             if hatVerlauf, let regelwerk, let stand = try? JSONDecoder().decode(Stand.self, from: standJSON) {
-                let b = TriageAblauf.bewerte(stand: stand, regelwerk: regelwerk, gewaehlt: nil, sprache: sprache)
+                let b = KernAblauf.bewertung(stand: stand, regelwerk: regelwerk, sprache: sprache,
+                                             parameter: KernParameter.fuer(regelwerk: regelwerk))
                 kategorie = b.kategorie?.rawValue
                 vorlaeufig = b.vorlaeufig.rawValue
             } else {

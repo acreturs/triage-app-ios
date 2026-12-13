@@ -1,13 +1,13 @@
 import Foundation
 
-/// Entwicklungs-Backend: dasselbe Modell (MedGemma E4B) auf einem Modal-Server, damit man die App
-/// ohne 4,7-GB-Modell auf dem Gerät testen kann. Braucht Netz und einen API-Key (Keychain, nie im Code).
+/// Entwicklungs-Backend: dasselbe Modell (Gemma-4 E4B) auf einem Modal-Server, damit man die App
+/// ohne 3,7-GB-Modell auf dem Gerät testen kann. Braucht Netz und einen API-Key (Keychain, nie im Code).
 ///
 /// POST {basis}/chat, Header `Authorization: Bearer <key>`
 /// Body: {model, system, user, audio_b64?, json_schema? (Objekt), max_tokens} → {content, cost_usd}
 final class ModalModel: TriageModel, @unchecked Sendable {
     static let standardBasisURL = "https://acreturs--triage-lab-api.modal.run"
-    static let standardModell = "medgemma-e4b"
+    static let standardModell = "gemma-4-e4b"
 
     let name: String
     let hoertAudio: Bool
