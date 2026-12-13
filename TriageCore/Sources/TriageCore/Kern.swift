@@ -145,35 +145,10 @@ public struct KernTexte: Codable, Sendable, Equatable {
             "gehfaehig": "the patient cannot walk", "atmet": "the patient is not breathing",
             "radialispuls": "no radial pulse", "befolgt": "the patient does not follow commands",
         ],
-        frage: [
-            "de": [
-                "gehfaehig": ["Kann die Person selbst gehen?", "Bitte sie aufzustehen und ein paar Schritte zu gehen – klappt das?"],
-                "kritische_blutung": ["Gibt es eine starke, lebensbedrohliche Blutung?", "Spritzt oder läuft Blut stark aus einer Wunde – ja oder nein?"],
-                "atmet": ["Atmet die Person (nach Freimachen der Atemwege)?", "Kopf überstrecken, sehen, hören, fühlen – ist Atmung da?"],
-                "atemfrequenz": ["Wie schnell atmet sie pro Minute?", "Zähl 15 Sekunden die Atemzüge und sag mir die Zahl."],
-                "radialispuls": ["Ist der Puls am Handgelenk tastbar?", "Zwei Finger innen ans Handgelenk, daumenseitig – spürst du einen Puls?"],
-                "befolgt": ["Befolgt die Person Aufforderungen, z. B. drückt sie deine Hand?", "Sag ihr: ‚Drück meine Hand.‘ – macht sie das?"],
-                "stridor": ["Gibt es ein pfeifendes Atemgeräusch (Stridor) nach Rauch-/Hitzeeinwirkung?", "Hörst du beim Einatmen ein Pfeifen?"],
-            ],
-            "en": [
-                "gehfaehig": ["Can the person walk on their own?", "Ask them to stand up and take a few steps – can they?"],
-                "kritische_blutung": ["Is there severe, life-threatening bleeding?", "Is blood spurting or pouring from a wound – yes or no?"],
-                "atmet": ["Is the person breathing (after opening the airway)?", "Tilt the head back, look, listen, feel – any breathing?"],
-                "atemfrequenz": ["How many breaths per minute?", "Count the breaths for 15 seconds and tell me the number."],
-                "radialispuls": ["Can you feel a pulse at the wrist?", "Two fingers on the inside of the wrist, thumb side – do you feel a pulse?"],
-                "befolgt": ["Does the person follow commands, e.g. squeeze your hand?", "Tell them: 'Squeeze my hand.' – do they?"],
-                "stridor": ["Is there a whistling breath sound (stridor) after smoke or heat?", "Do you hear a whistle when they breathe in?"],
-            ],
-        ],
-        kurz: [
-            "de": ["gehfaehig": "Kann sie selbst gehen?", "kritische_blutung": "Starke Blutung?", "atmet": "Atmet sie?",
-                   "atemfrequenz": "Atemfrequenz pro Minute?", "radialispuls": "Puls am Handgelenk tastbar?",
-                   "befolgt": "Befolgt sie Aufforderungen (Hand drücken)?", "stridor": "Pfeifendes Atemgeräusch (Stridor)?"],
-            "en": ["gehfaehig": "Can they walk?", "kritische_blutung": "Severe bleeding?", "atmet": "Breathing?",
-                   "atemfrequenz": "Breaths per minute?", "radialispuls": "Wrist pulse palpable?",
-                   "befolgt": "Follows commands (squeeze hand)?", "stridor": "Whistling breath (stridor)?"],
-        ],
-        sammelEinleitung: ["de": "Noch kurz:", "en": "Quickly:"]
+        // Rückfragen in 12 Sprachen, erzeugt aus triage-app/core/triage_core/rueckfragen.json (Rueckfragen.swift)
+        frage: Rueckfragen.frage,
+        kurz: Rueckfragen.kurz,
+        sammelEinleitung: Rueckfragen.sammelEinleitung
     )
 
     /// Rückfrage in einer Sprache; nil, wenn es sie dort nicht gibt (dann übersetzen lassen).

@@ -115,12 +115,26 @@ final class TriageSitzung {
         phase = .denkt
 
         var transkript: String? = nil
+        let liveSprache = Lokalisiert.sprachcode(Transkription.locale(fuer: patient.sprache).identifier) ?? "de"
         if transkriptAktiv { transkript = await transkription.beenden() }
         transkriptAktiv = false
 
         guard dauer >= 0.3 else {
             phase = .fehler("Aufnahme zu kurz – Knopf gedrückt halten, während du sprichst.")
             return
+        }
+
+        // Sprache automatisch: beim neuen Patienten, wenn nichts verstanden wurde oder der Text nicht zur
+        // angenommenen Sprache passt, die Aufnahme mit den offline verfügbaren Sprachen neu erkennen.
+        let passtNicht = transkript.flatMap { Spracherkennung.textSprache($0) }.map { $0.0 != liveSprache } ?? false
+        if patient.sprache == nil || transkript == nil || passtNicht {
+            var kandidaten = [liveSprache]
+            if let g = Locale.current.language.languageCode?.identifier { kandidaten.append(g) }
+            kandidaten += Spracherkennung.hinterlegt
+            if let wahl = await Transkription.besteSprache(wav: wav, kandidaten: kandidaten) {
+                transkript = wahl.text
+                patient.sprache = wahl.sprache
+            }
         }
 
         // Erst laden, dann steht fest, ob das Modell wirklich Audio verarbeiten kann (LiteRT: Fallback ohne Audio).
@@ -168,7 +182,7 @@ final class TriageSitzung {
         let text = [gesagt, unabhaengig].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? ""
         let audioFuerModell = text.isEmpty ? audio : nil
-        if !text.isEmpty, let erkannt = Spracherkennung.erkenne(text) { patient.sprache = erkannt }
+        if !text.isEmpty { patient.sprache = Spracherkennung.erkenne(text, vorher: patient.sprache) }
 
         let modell = self.modell
         var ergebnis: (stand: Stand, bewertung: Bewertung, schritt: Gespraechsschritt, pruefung: [PruefEintrag], spur: KernSpur)

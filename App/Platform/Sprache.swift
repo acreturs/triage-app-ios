@@ -1,5 +1,6 @@
 import AVFoundation
 import Speech
+import TriageCore
 import os
 
 /// Unabhängiges Transkript per Apple-Spracherkennung, NUR auf dem Gerät (`requiresOnDeviceRecognition`).
@@ -141,6 +142,77 @@ final class Transkription: @unchecked Sendable {
     private static func bereinigt(_ t: String?) -> String? {
         let b = t?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (b?.isEmpty ?? true) ? nil : b
+    }
+
+    // MARK: Sprache aus der Aufnahme bestimmen
+
+    /// Apple-Spracherkennung kennt nur eine Sprache pro Lauf. Spricht jemand eine andere Sprache als angenommen
+    /// (v. a. beim neuen Patienten), wird die Aufnahme nachträglich mit den Kandidaten-Sprachen erkannt, die auf
+    /// dem Gerät offline verfügbar sind. Gewählt wird das Ergebnis mit der höchsten Wort-Sicherheit, wobei der Text
+    /// auch nach NaturalLanguage zu dieser Sprache passen muss. Nur on-device, nichts verlässt das Gerät.
+    static func besteSprache(wav: Data, kandidaten: [String]) async -> (text: String, sprache: String)? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sprachwahl-\(UUID().uuidString).wav")
+        guard (try? wav.write(to: url)) != nil else { return nil }
+        defer { try? FileManager.default.removeItem(at: url) }
+        var gesehen = Set<String>()
+        var bestes: (text: String, sprache: String, wert: Double)?
+        var versuche = 0
+        for code in kandidaten {
+            guard gesehen.insert(code).inserted, versuche < 6 else { continue }   // höchstens 6 Sprachen (Wartezeit)
+            let loc = locale(fuer: code)
+            guard Lokalisiert.sprachcode(loc.identifier) == code,
+                  let e = SFSpeechRecognizer(locale: loc), e.isAvailable, e.supportsOnDeviceRecognition else { continue }
+            versuche += 1
+            guard let ergebnis = await erkenneDatei(url: url, erkenner: e) else { continue }
+            let text = ergebnis.0
+            var wert = ergebnis.1
+            if let t = Spracherkennung.textSprache(text) { wert += t.0 == code ? 0.3 * t.1 : -0.3 }
+            if bestes == nil || wert > bestes!.wert { bestes = (text, code, wert) }
+            if wert >= 1.1 { break }   // sicher erkannt und Text passt zur Sprache: nicht weiter suchen
+        }
+        return bestes.map { ($0.text, $0.sprache) }
+    }
+
+    /// Eine Datei mit einem Erkenner auswerten: (Text, mittlere Wort-Sicherheit 0…1) oder nil.
+    private static func erkenneDatei(url: URL, erkenner: SFSpeechRecognizer,
+                                     zeitlimit: Duration = .seconds(6)) async -> (String, Double)? {
+        let anfrage = SFSpeechURLRecognitionRequest(url: url)
+        anfrage.requiresOnDeviceRecognition = true
+        anfrage.shouldReportPartialResults = false
+        anfrage.taskHint = .dictation
+        return await withCheckedContinuation { (k: CheckedContinuation<(String, Double)?, Never>) in
+            let einmal = EinmalFortsetzung(k)
+            let aufgabe = erkenner.recognitionTask(with: anfrage) { ergebnis, fehler in
+                if let ergebnis, ergebnis.isFinal {
+                    let segmente = ergebnis.bestTranscription.segments
+                    let sicherheit = segmente.isEmpty ? 0
+                        : segmente.map { Double($0.confidence) }.reduce(0, +) / Double(segmente.count)
+                    let text = ergebnis.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+                    einmal.fertig(text.isEmpty ? nil : (text, sicherheit))
+                } else if fehler != nil {
+                    einmal.fertig(nil)
+                }
+            }
+            Task {
+                try? await Task.sleep(for: zeitlimit)
+                aufgabe.cancel()
+                einmal.fertig(nil)
+            }
+        }
+    }
+}
+
+/// Setzt eine Continuation genau einmal fort (Ergebnis, Fehler und Zeitlimit können sich überholen).
+private final class EinmalFortsetzung: @unchecked Sendable {
+    private let sperre = NSLock()
+    private var k: CheckedContinuation<(String, Double)?, Never>?
+    init(_ k: CheckedContinuation<(String, Double)?, Never>) { self.k = k }
+    func fertig(_ wert: (String, Double)?) {
+        let kk = sperre.withLock { () -> CheckedContinuation<(String, Double)?, Never>? in
+            defer { k = nil }
+            return k
+        }
+        kk?.resume(returning: wert)
     }
 }
 
